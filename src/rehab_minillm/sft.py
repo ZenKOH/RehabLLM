@@ -12,6 +12,7 @@ from torch.utils.data import DataLoader
 from .config import ExperimentConfig, load_config
 from .experiment import git_commit, sha256_file
 from .instruction import InstructionDataset, load_instruction_jsonl, validate_instruction_splits
+from .integrity import check_tokenizer_binding, environment_snapshot
 from .model import RehabMiniLLM
 from .tokenizer import SentencePieceTokenizer
 from .train import cosine_lr, latest_checkpoint, set_seed
@@ -67,11 +68,15 @@ def save_sft_checkpoint(
     step: int,
     config: ExperimentConfig,
     base_checkpoint: str | Path,
+    tokenizer_sha256: str,
+    tokenizer_binding: str,
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save(
         {
             "stage": "sft",
+            "tokenizer_sha256": tokenizer_sha256,
+            "tokenizer_binding": tokenizer_binding,
             "step": step,
             "base_checkpoint": str(base_checkpoint),
             "model_config": asdict(config.model),
@@ -92,6 +97,7 @@ def train_sft(
     val_jsonl: str | Path,
     out_dir: str | Path,
     resume: str | Path | None = None,
+    strict_integrity: bool = False,
 ) -> None:
     config = load_config(config_path)
     train_cfg = config.training
@@ -117,7 +123,8 @@ def train_sft(
     if not base_path.exists():
         raise FileNotFoundError(f"Base checkpoint does not exist: {base_path}")
 
-    payload = torch.load(base_path, map_location=device)
+    payload = torch.load(base_path, map_location=device, weights_only=True)
+    binding = check_tokenizer_binding(payload, tokenizer.sha256, strict=strict_integrity)
     if payload.get("model_config") != asdict(model_cfg):
         raise ValueError("Base checkpoint model configuration does not match the SFT config.")
 
@@ -156,7 +163,12 @@ def train_sft(
         if resume_path is not None:
             if not resume_path.exists():
                 raise FileNotFoundError(f"SFT resume checkpoint does not exist: {resume_path}")
-            resume_payload = torch.load(resume_path, map_location=device)
+            resume_payload = torch.load(resume_path, map_location=device, weights_only=True)
+            resume_binding = check_tokenizer_binding(
+                resume_payload, tokenizer.sha256, strict=strict_integrity
+            )
+            if resume_binding != "bound":
+                binding = "legacy_unverified"
             if resume_payload.get("model_config") != asdict(model_cfg):
                 raise ValueError("SFT resume checkpoint model config does not match.")
             model.load_state_dict(resume_payload["model_state"])
@@ -168,6 +180,7 @@ def train_sft(
 
     manifest = {
         "schema_version": 2,
+        "environment": environment_snapshot(),
         "git_commit": git_commit(),
         "stage": "sft",
         "device": str(device),
@@ -184,6 +197,7 @@ def train_sft(
             "train": sha256_file(train_jsonl),
             "val": sha256_file(val_jsonl),
         },
+        "tokenizer_binding": binding,
         "overflow_policy": "error",
         "split_overlap_checked": True,
         "model_config": asdict(model_cfg),
@@ -251,6 +265,8 @@ def train_sft(
                 current_step,
                 config,
                 base_path,
+                tokenizer.sha256,
+                binding,
             )
 
     save_sft_checkpoint(
@@ -261,12 +277,15 @@ def train_sft(
         train_cfg.max_steps,
         config,
         base_path,
+        tokenizer.sha256,
+        binding,
     )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Supervised instruction-tune RehabLLM")
     parser.add_argument("--config", default="configs/v04_sft.yaml")
+    parser.add_argument("--strict-integrity", action="store_true")
     parser.add_argument("--base-checkpoint", required=True)
     parser.add_argument("--tokenizer", required=True)
     parser.add_argument("--train", default="data/v04/instructions/train.jsonl")
@@ -286,6 +305,7 @@ def main() -> None:
         args.val,
         args.out,
         resume=args.resume,
+        strict_integrity=args.strict_integrity,
     )
 
 

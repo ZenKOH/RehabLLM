@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 import numpy as np
 
+from rehab_minillm.integrity import file_sha256
 from rehab_minillm.tokenizer import SentencePieceTokenizer
 
 
@@ -32,9 +34,16 @@ def main() -> None:
 
     tokenizer = SentencePieceTokenizer(args.tokenizer)
     out_dir = Path(args.out_dir)
+    manifest = {"schema_version": 1, "tokenizer_sha256": tokenizer.sha256, "splits": {}}
     for split, source in (("train", args.train_text), ("val", args.val_text), ("test", args.test_text)):
         count = encode_file(Path(source), out_dir / f"{split}.bin", tokenizer)
+        manifest["splits"][split] = {
+            "sha256": file_sha256(out_dir / f"{split}.bin"),
+            "source_sha256": file_sha256(source), "tokens": count,
+        }
         print(f"{split}: {count:,} tokens -> {out_dir / f'{split}.bin'}")
+    (out_dir / "token_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n",
+                                                  encoding="utf-8")
 
 
 if __name__ == "__main__":

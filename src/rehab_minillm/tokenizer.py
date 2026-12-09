@@ -5,12 +5,15 @@ from pathlib import Path
 
 import sentencepiece as spm
 
+from .integrity import file_sha256
+
 SPECIAL_TOKENS = ["<pad>", "<unk>", "<bos>", "<eos>"]
 
 
 class SentencePieceTokenizer:
     def __init__(self, model_path: str | Path) -> None:
         self.model_path = str(model_path)
+        self.sha256 = file_sha256(model_path)
         self.processor = spm.SentencePieceProcessor(model_file=self.model_path)
 
     @property
