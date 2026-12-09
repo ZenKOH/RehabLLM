@@ -47,6 +47,8 @@ def test_real_sft_and_evaluation_workflow(tmp_path, real_tokenizer):
               tmp_path / "val.jsonl", out)
     final = torch.load(out / "final.pt", map_location="cpu")
     assert final["step"] == 2
+    assert final["tokenizer_sha256"] == real_tokenizer.sha256
+    assert final["tokenizer_binding"] == "legacy_unverified"
     assert any(not torch.equal(model.state_dict()[k], value)
                for k, value in final["model_state"].items())
     manifest = json.loads((out / "run_manifest.json").read_text())

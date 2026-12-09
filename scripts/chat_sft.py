@@ -13,6 +13,7 @@ from rehab_minillm.tokenizer import SentencePieceTokenizer
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate an instruction-style RehabLLM answer")
     parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--strict-integrity", action="store_true")
     parser.add_argument("--tokenizer", required=True)
     parser.add_argument("--instruction", required=True)
     parser.add_argument("--context", default="")
@@ -25,7 +26,8 @@ def main() -> None:
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     tokenizer = SentencePieceTokenizer(args.tokenizer)
-    model = load_checkpoint(args.checkpoint, device)
+    model = load_checkpoint(args.checkpoint, device, tokenizer,
+                            strict_integrity=args.strict_integrity)
 
     result = generate_response(
         model, tokenizer, args.instruction, context=args.context, seed=args.seed,

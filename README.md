@@ -4,7 +4,7 @@
 
 RehabLLM is an educational/research project: a compact GPT-style model whose core attention, Transformer blocks, training loop and generation code are implemented directly rather than imported as a ready-made GPT architecture.
 
-> **Status: v0.4.1 research reliability update.** The v0.4 training pipeline now has strict instruction-length checks, prompt-group split isolation, EOS-aware inference and reproducible comparisons. An experimental CPU evidence index is available. The documented trained baseline remains v0.3; this update does not report new model-performance results.
+> **Status: v0.4.2 research-integrity update (no new trained model).** See [the integrity runbook](docs/V0.4.2_INTEGRITY.md) for benchmark freezing, exposure audits, tokenizer binding and source-review metadata. Legacy checkpoints remain exploratory. The preceding v0.4.1 reliability update follows. The v0.4 training pipeline now has strict instruction-length checks, prompt-group split isolation, EOS-aware inference and reproducible comparisons. An experimental CPU evidence index is available. The documented trained baseline remains v0.3; this update does not report new model-performance results.
 
 ## Start with the improved workflow
 
