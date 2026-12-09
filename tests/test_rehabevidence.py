@@ -107,3 +107,18 @@ def test_high_risk_and_stale_annotations_are_held(index):
     assert adjudicate(index, [row], as_of=NOW, max_age_days=1)["annotations"][0][
         "status"
     ] == "HOLD"
+
+
+
+def test_empty_packet_still_checks_review_date(index):
+    with pytest.raises(ValueError, match="timezone-aware"):
+        evidence_packet(index, "unfindable", as_of=datetime(2026, 12, 9))
+
+
+def test_unknown_scope_not_treated_as_comparable(index):
+    items = search_index(index, "robot")["evidence"]
+    a = annotation(items[0], "one", "favours_intervention")
+    b = annotation(items[1], "two", "favours_comparator")
+    assert not adjudicate(index, [
+        {**a, "timepoint": "unknown"}, {**b, "timepoint": "unknown"},
+    ], as_of=NOW)["potential_disagreements"]

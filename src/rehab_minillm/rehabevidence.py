@@ -54,6 +54,8 @@ def evidence_packet(
     match_mode: str = "any", max_age_days: int = 90,
 ) -> dict:
     """Enrich lexical results; keep held candidates visible rather than hide them."""
+    if as_of.utcoffset() is None or max_age_days < 1:
+        raise ValueError("Require timezone-aware as_of and positive max_age_days")
     packet = search_index(index, query, limit=limit, match_mode=match_mode)
     for item in packet["evidence"]:
         document = item["document"]
@@ -84,6 +86,9 @@ def adjudicate(
     if not annotations:
         raise ValueError("At least one annotation is required")
     unique_ids(annotations)
+    if as_of.utcoffset() is None or max_age_days < 1:
+        raise ValueError("Require timezone-aware as_of and positive max_age_days")
+    index_hash = file_sha256(index)
     output = []
     groups = defaultdict(list)
     snapshot = None
@@ -91,7 +96,8 @@ def adjudicate(
         identifier = nonempty(row, "id")
         citation_id = nonempty(row, "citation_id")
         claim = nonempty(row, "claim")
-        quote = nonempty(row, "quote")
+        nonempty(row, "quote")
+        quote = row["quote"]
         reviewer = nonempty(row, "reviewer")
         review_time = datetime.fromisoformat(nonempty(row, "reviewed_at").replace("Z", "+00:00"))
         if as_of.tzinfo is None or review_time.tzinfo is None or review_time > as_of:
@@ -138,7 +144,9 @@ def adjudicate(
         }
         output.append(record)
         # Only compare human-supported, current, eligible statements with identical scope.
-        if not reasons and direction != "unclear":
+        if (not reasons and direction != "unclear"
+                and all(value.casefold() not in {"unknown", "unclear", "not reported"}
+                        for value in scope.values())):
             key = tuple(" ".join(scope[field].casefold().split()) for field in SCOPE)
             groups[key].append(record)
     conflicts = []
@@ -159,8 +167,11 @@ def adjudicate(
                         "directions": [a["direction"], b["direction"]],
                         "status": "POTENTIAL_DISAGREEMENT_REVIEW_REQUIRED",
                     })
+    if file_sha256(index) != index_hash:
+        raise ValueError("Evidence index changed during adjudication")
     return {
         "schema_version": 1, "research_only": True, "index_corpus_sha256": snapshot,
+        "index_file_sha256": index_hash,
         "annotations": output, "potential_disagreements": conflicts,
         "automated_semantic_verification": False, "external_verification_performed": False,
         "answer_generated": False,
@@ -180,6 +191,8 @@ def retrieval_benchmark(
     """Evaluate document-level rankings against declared, human-curated relevance IDs."""
     if not 1 <= k <= 50:
         raise ValueError("k must be between 1 and 50")
+    index_hash = file_sha256(index)
+    benchmark_hash = file_sha256(benchmark_path)
     rows = read_rows(benchmark_path)
     unique_ids(rows)
     cases = []
@@ -214,8 +227,11 @@ def retrieval_benchmark(
     def mean(key: str) -> float | None:
         return sum(case[key] for case in positive) / len(positive) if positive else None
 
+    if file_sha256(index) != index_hash or file_sha256(benchmark_path) != benchmark_hash:
+        raise ValueError("Benchmark or evidence index changed during evaluation")
     return {
-        "schema_version": 1, "benchmark_sha256": file_sha256(benchmark_path),
+        "schema_version": 1, "benchmark_sha256": benchmark_hash,
+        "index_file_sha256": index_hash,
         "index_corpus_sha256": snapshot, "k": k, "match_mode": match_mode,
         "cases": cases, "answerable_count": len(positive), "no_relevant_count": len(negative),
         "macro_recall_at_k": mean("recall_at_k"), "macro_precision_at_k": mean("precision_at_k"),

@@ -11,6 +11,7 @@ import os
 import re
 import sqlite3
 import tempfile
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -206,7 +207,7 @@ def search_index(
 def get_passage(index_path: str | Path, citation_id: str) -> dict:
     """Resolve an exact citation from the trusted local index, not from supplied prose."""
     uri = Path(index_path).resolve().as_uri() + "?mode=ro"
-    with sqlite3.connect(uri, uri=True) as connection:
+    with closing(sqlite3.connect(uri, uri=True)) as connection:
         manifest_row = connection.execute(
             "SELECT value FROM metadata WHERE key='manifest'"
         ).fetchone()
