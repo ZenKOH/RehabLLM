@@ -8,7 +8,6 @@ import warnings
 from datetime import datetime, timezone
 from importlib.metadata import distributions
 from pathlib import Path
-from typing import Any
 
 
 def file_sha256(path: str | Path) -> str:
@@ -66,7 +65,7 @@ def read_rows(path: str | Path) -> list[dict]:
                 continue
             row = json.loads(line)
             if not isinstance(row, dict):
-                raise ValueError(f"{path}:{number}: expected JSON object")
+                raise TypeError(f"{path}:{number}: expected JSON object")
             rows.append(row)
     if not rows:
         raise ValueError(f"Empty input: {path}")
