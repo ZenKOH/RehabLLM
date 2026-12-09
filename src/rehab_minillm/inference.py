@@ -25,6 +25,9 @@ def generate_response(
         raise ValueError("prompt must be non-empty")
     if max_new_tokens < 1:
         raise ValueError("max_new_tokens must be positive")
+    expected = getattr(model, "tokenizer_sha256", None)
+    if expected is not None and tokenizer.sha256 != expected:
+        raise ValueError("Checkpoint tokenizer SHA-256 mismatch")
     if tokenizer.vocab_size != model.config.vocab_size:
         raise ValueError("Tokenizer vocabulary size does not match the checkpoint")
     if prompt_format == "instruction":

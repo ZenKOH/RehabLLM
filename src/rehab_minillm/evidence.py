@@ -11,6 +11,7 @@ import os
 import re
 import sqlite3
 import tempfile
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -146,6 +147,7 @@ def build_index(
 
 def search_index(
     index_path: str | Path, query: str, *, limit: int = 5, per_document: int = 1,
+    match_mode: str = "any",
 ) -> dict:
     if not 1 <= limit <= 50 or not 1 <= per_document <= 50:
         raise ValueError("limit and per_document must be between 1 and 50")
@@ -155,7 +157,10 @@ def search_index(
     if not terms or len(terms) > 32:
         raise ValueError("Query must contain between 1 and 32 distinct words")
     # Quote each term and bind the expression; input never becomes FTS syntax or SQL.
-    expression = " OR ".join('"' + term + '"' for term in terms)
+    if match_mode not in {"any", "all"}:
+        raise ValueError("match_mode must be any or all")
+    operator = " OR " if match_mode == "any" else " AND "
+    expression = operator.join('"' + term + '"' for term in terms)
     uri = Path(index_path).resolve().as_uri() + "?mode=ro"
     connection = sqlite3.connect(uri, uri=True)
     try:
@@ -188,7 +193,7 @@ def search_index(
             if len(evidence) == limit:
                 break
         return {
-            "schema_version": 1, "query": query,
+            "schema_version": 1, "query": query, "match_mode": match_mode,
             "status": "retrieved" if evidence else "no_matches",
             "answer_generated": False,
             "index_corpus_sha256": manifest["corpus_sha256"],
@@ -197,3 +202,38 @@ def search_index(
         }
     finally:
         connection.close()
+
+
+def get_passage(index_path: str | Path, citation_id: str) -> dict:
+    """Resolve an exact citation from the trusted local index, not from supplied prose."""
+    uri = Path(index_path).resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as connection:
+        manifest_row = connection.execute(
+            "SELECT value FROM metadata WHERE key='manifest'"
+        ).fetchone()
+        if manifest_row is None or json.loads(manifest_row[0]).get(
+            "schema_version"
+        ) != SCHEMA_VERSION:
+            raise ValueError("Unsupported or missing evidence index manifest")
+        manifest = json.loads(manifest_row[0])
+        row = connection.execute("""
+            SELECT s.doc_id, s.text, p.start_char, p.end_char, d.metadata_json
+            FROM passage_search AS s
+            JOIN passages AS p ON p.id = s.citation_id
+            JOIN documents AS d ON d.id = s.doc_id
+            WHERE s.citation_id = ?
+        """, (citation_id,)).fetchone()
+        if row is None:
+            raise ValueError(f"Unknown citation ID: {citation_id}")
+        doc_id, text, start, end, metadata = row
+        document = json.loads(metadata)
+        expected = "E" + _digest(json.dumps([
+            doc_id, document["text_sha256"], start, end
+        ]))[:24]
+        if expected != citation_id or end - start != len(text) or document["id"] != doc_id:
+            raise ValueError("Citation identity or offsets do not match the index")
+        return {
+            "citation_id": citation_id, "document": document, "passage": text,
+            "start_char": start, "end_char": end,
+            "index_corpus_sha256": manifest["corpus_sha256"],
+        }

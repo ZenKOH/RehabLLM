@@ -12,15 +12,18 @@ from rehab_minillm.evaluate import estimate_loss, perplexity
 from rehab_minillm.experiment import git_commit, sha256_file
 from rehab_minillm.generate import load_checkpoint
 from rehab_minillm.inference import generate_response
+from rehab_minillm.integrity import verify_benchmark
 from rehab_minillm.tokenizer import SentencePieceTokenizer
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate a RehabMiniLLM checkpoint")
     parser.add_argument("--checkpoint", required=True)
+    parser.add_argument("--strict-integrity", action="store_true")
     parser.add_argument("--tokenizer", required=True)
     parser.add_argument("--test", default="data/processed/test.bin")
     parser.add_argument("--prompts", default="data/eval_prompts.jsonl")
+    parser.add_argument("--benchmark-manifest")
     parser.add_argument("--out", default="eval/results.json")
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--eval-batches", type=int, default=25)
@@ -32,10 +35,15 @@ def main() -> None:
     parser.add_argument("--top-k", type=int, default=50)
     parser.add_argument("--top-p", type=float, default=0.95)
     args = parser.parse_args()
+    if args.strict_integrity and not args.benchmark_manifest:
+        parser.error("Strict integrity requires --benchmark-manifest")
+    if args.benchmark_manifest:
+        verify_benchmark(args.prompts, json.loads(Path(args.benchmark_manifest).read_text()))
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     tokenizer = SentencePieceTokenizer(args.tokenizer)
-    model = load_checkpoint(args.checkpoint, device)
+    model = load_checkpoint(args.checkpoint, device, tokenizer,
+                            strict_integrity=args.strict_integrity)
     if tokenizer.vocab_size != model.config.vocab_size:
         raise ValueError("Tokenizer vocabulary size does not match the checkpoint")
     loss = estimate_loss(
@@ -83,6 +91,8 @@ def main() -> None:
 
     result = {
         "schema_version": 2,
+        "tokenizer_binding": model.tokenizer_binding,
+        "benchmark_hash_verified": bool(args.benchmark_manifest),
         "git_commit": git_commit(),
         "created_at": datetime.now(timezone.utc).isoformat(),
         "checkpoint": args.checkpoint,

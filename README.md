@@ -4,7 +4,7 @@
 
 RehabLLM is an educational/research project: a compact GPT-style model whose core attention, Transformer blocks, training loop and generation code are implemented directly rather than imported as a ready-made GPT architecture.
 
-> **Status: v0.4.1 research reliability update.** The v0.4 training pipeline now has strict instruction-length checks, prompt-group split isolation, EOS-aware inference and reproducible comparisons. An experimental CPU evidence index is available. The documented trained baseline remains v0.3; this update does not report new model-performance results.
+> **Status: v0.5.0 RehabEvidence (research-only; no new trained model).** The local evidence workbench now supports review metadata, structured human claim annotations, exact citation/quote resolution, scoped disagreement flags and document-level retrieval benchmarks. See [RehabEvidence runbook](docs/V0.5.0_REHABEVIDENCE.md). The preceding v0.4.2 research-integrity update follows. See [the integrity runbook](docs/V0.4.2_INTEGRITY.md) for benchmark freezing, exposure audits, tokenizer binding and source-review metadata. Legacy checkpoints remain exploratory. The preceding v0.4.1 reliability update follows. The v0.4 training pipeline now has strict instruction-length checks, prompt-group split isolation, EOS-aware inference and reproducible comparisons. An experimental CPU evidence index is available. The documented trained baseline remains v0.3; this update does not report new model-performance results.
 
 ## Start with the improved workflow
 
@@ -295,7 +295,7 @@ The code and source documents are not medical advice. See `docs/SAFETY.md` and `
 - **v0.3** — first substantial free-GPU 17M baseline, resumable training and held-out evaluation. ✅
 - **v0.4** — corpus autopsy/cleaning, targeted robotics enrichment, continued pretraining and supervised instruction tuning. 🚧
 - **v0.4.1** — training/inference fixes, complete-answer preflight and matched evaluation tooling implemented; full v0.4 corpus/GPU experiment remains to be run and assessed.
-- **v0.5** — local source-linked retrieval prototype implemented; retrieval benchmarking and generated cited answers remain future work.
+- **v0.5.0** — RehabEvidence: local source-linked retrieval, curated evidence annotations and retrieval metrics implemented; independent real-corpus evaluation, semantic claim checking and generated cited answers remain future work.
 - **v0.6** — tool use for literature search, calculations and evidence retrieval.
 
 ## Large files

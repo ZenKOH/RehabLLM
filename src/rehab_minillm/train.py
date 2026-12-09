@@ -13,6 +13,7 @@ from .config import ExperimentConfig, load_config
 from .data import random_batch
 from .evaluate import estimate_loss, perplexity
 from .experiment import build_run_manifest, write_run_manifest
+from .integrity import check_tokenizer_binding, file_sha256, token_manifest_binding
 from .model import RehabMiniLLM
 
 
@@ -74,11 +75,15 @@ def save_checkpoint(
     scaler: torch.amp.GradScaler,
     step: int,
     config: ExperimentConfig,
+    tokenizer_sha256: str | None = None,
+    tokenizer_binding: str = "legacy_unverified",
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save(
         {
             "step": step,
+            "tokenizer_sha256": tokenizer_sha256,
+            "tokenizer_binding": tokenizer_binding,
             "model_config": asdict(config.model),
             "training_config": asdict(config.training),
             "model_state": model.state_dict(),
@@ -96,10 +101,19 @@ def train(
     out_dir: str | Path,
     resume: str | Path | None = None,
     init_checkpoint: str | Path | None = None,
+    tokenizer_path: str | Path | None = None,
+    strict_integrity: bool = False,
 ) -> None:
     config = load_config(config_path)
     train_cfg = config.training
     model_cfg = config.model
+    tokenizer_sha = file_sha256(tokenizer_path) if tokenizer_path is not None else None
+    binding = "legacy_unverified"
+    if tokenizer_sha is not None:
+        token_manifest_binding(Path(train_tokens), Path(val_tokens), tokenizer_sha)
+        binding = "bound"
+    elif strict_integrity:
+        raise ValueError("Strict integrity requires --tokenizer and a token manifest")
     set_seed(train_cfg.seed)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -126,7 +140,8 @@ def train(
     if init_path is not None:
         if not init_path.exists():
             raise FileNotFoundError(f"Initial checkpoint does not exist: {init_path}")
-        payload = torch.load(init_path, map_location=device)
+        payload = torch.load(init_path, map_location=device, weights_only=True)
+        binding = check_tokenizer_binding(payload, tokenizer_sha, strict=strict_integrity)
         checkpoint_model_config = payload.get("model_config")
         if checkpoint_model_config != asdict(model_cfg):
             raise ValueError(
@@ -137,7 +152,8 @@ def train(
         print("initialise_mode=model_weights_only")
 
     if resume_path is not None:
-        payload = torch.load(resume_path, map_location=device)
+        payload = torch.load(resume_path, map_location=device, weights_only=True)
+        binding = check_tokenizer_binding(payload, tokenizer_sha, strict=strict_integrity)
         checkpoint_model_config = payload.get("model_config")
         if checkpoint_model_config != asdict(model_cfg):
             raise ValueError(
@@ -164,6 +180,8 @@ def train(
         model.parameter_count(),
         device,
     )
+    manifest["tokenizer_sha256"] = tokenizer_sha
+    manifest["tokenizer_binding"] = binding
     manifest["resume"] = {
         "checkpoint": str(resume_path) if resume_path is not None else None,
         "start_step": start_step,
@@ -235,6 +253,8 @@ def train(
                 scaler,
                 current_step,
                 config,
+                tokenizer_sha,
+                binding,
             )
 
     save_checkpoint(
@@ -244,6 +264,8 @@ def train(
         scaler,
         train_cfg.max_steps,
         config,
+        tokenizer_sha,
+        binding,
     )
 
 
@@ -253,6 +275,8 @@ def main() -> None:
     parser.add_argument("--train", default="data/processed/train.bin")
     parser.add_argument("--val", default="data/processed/val.bin")
     parser.add_argument("--out", default="checkpoints")
+    parser.add_argument("--tokenizer", default=None)
+    parser.add_argument("--strict-integrity", action="store_true")
     group = parser.add_mutually_exclusive_group()
     group.add_argument(
         "--resume",
@@ -272,6 +296,8 @@ def main() -> None:
         args.out,
         resume=args.resume,
         init_checkpoint=args.init_checkpoint,
+        tokenizer_path=args.tokenizer,
+        strict_integrity=args.strict_integrity,
     )
 
 

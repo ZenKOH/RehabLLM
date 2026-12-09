@@ -13,6 +13,7 @@ from typing import Any
 import torch
 
 from .config import ExperimentConfig
+from .integrity import environment_snapshot
 
 
 def sha256_file(path: str | Path, chunk_size: int = 1024 * 1024) -> str:
@@ -47,6 +48,7 @@ def build_run_manifest(
         "git_commit": git_commit(),
         "python": sys.version.split()[0],
         "platform": platform.platform(),
+        "environment": environment_snapshot(),
         "torch": torch.__version__,
         "cuda_available": torch.cuda.is_available(),
         "device": str(device),
