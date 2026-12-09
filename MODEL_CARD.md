@@ -62,3 +62,7 @@ v0.4.1 fixes padding access, rejects oversized SFT examples, isolates prompt gro
 ## v0.4.2 integrity update
 
 New optional strict mode checks exact tokenizer identity and benchmark hashes; new checkpoints from verified token preparation carry a binding. Legacy checkpoint ancestry remains unverified and cannot pass strict mode merely by supplying a tokenizer. The exposure and source review tools check declared inputs only; they do not certify absence of leakage or independently verify source status. No new training, clinical validation or model quality results are claimed.
+
+## v0.5.0 RehabEvidence
+
+The separate CPU evidence workbench provides human-reviewed structured claim annotation, source-review metadata checks, exact quotation traceability, potential scoped disagreement flags and retrieval benchmark metrics. No independent clinical evaluation, semantic claim verification or new trained-model performance is claimed. See [the runbook](docs/V0.5.0_REHABEVIDENCE.md).

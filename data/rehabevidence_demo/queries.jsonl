@@ -1,0 +1,4 @@
+{"id":"q1","query":"upper limb robot","relevant_document_ids":["synthetic-a"]}
+{"id":"q2","query":"gait participation","relevant_document_ids":["synthetic-b"]}
+{"id":"q3","query":"hand orthosis","relevant_document_ids":["synthetic-c"]}
+{"id":"q4","query":"unfindable","relevant_document_ids":[]}
